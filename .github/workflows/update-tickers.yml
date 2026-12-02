@@ -16,13 +16,15 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (항상 최신 main)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Fetch & build tickers.json
         run: node scripts/update-tickers.mjs
@@ -34,7 +36,12 @@ jobs:
           git add docs/data/tickers.json docs/data/meta.json
           if git diff --staged --quiet; then
             echo "No changes to commit."
-          else
-            git commit -m "Update ticker directory ($(date -u +'%Y-%m-%d %H:%M UTC'))"
-            git push
+            exit 0
           fi
+          git commit -m "Update ticker directory ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+          # 그 사이 저장소에 다른 커밋이 생겼어도 밀리지 않게: 최신 내용 위에 다시 얹고 올림(최대 3번)
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME:-main}" && git push origin HEAD:"${GITHUB_REF_NAME:-main}" && exit 0
+            echo "push 재시도 $i"; sleep 5
+          done
+          exit 1
